@@ -4,7 +4,7 @@
 - **Versión:** 0.2
 - **Última actualización:** 2026-12-25
 - **Repositorio objetivo:** nuevo repositorio independiente (por crear).
-- **Documentos relacionados:** `REQUIREMENTS.md`, `DECISIONS.md`.
+- **Documentos relacionados:** `REQUIREMENTS.md`, `DECISIONS.md`, `PLAN.md`.
 
 ## 1. Visión
 

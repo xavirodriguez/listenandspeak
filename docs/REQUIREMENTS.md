@@ -736,10 +736,10 @@ Los componentes deben recibir estados explícitos. No deben inferir el progreso 
 
 | ID | Área | Requisito | Estado |
 |---|---|---|---|
-| NFR-001 | Latencia ASR | El feedback debe sentirse sincronizado con el habla. Definir y medir un objetivo de latencia p50/p95 antes de cerrar la solución. | Open |
-| NFR-002 | Precisión | Medir falsos positivos y falsos negativos con corpus de frases y hablantes diversos. Establecer umbrales de aceptación antes del lanzamiento. | Open |
-| NFR-003 | Compatibilidad | Validar flujo completo de audio→micrófono→ASR en iOS Safari/PWA y navegadores Android/desktop que se declaren soportados. | Open |
-| NFR-004 | Privacidad | Documentar qué audio/transcripciones salen del dispositivo, proveedor, finalidad, retención y borrado. | Open |
+| NFR-001 | Latencia ASR | El feedback debe sentirse sincronizado con el habla. Objetivo del piloto: p50 ≤ 500–800 ms y p95 ≤ 1.5 s en Android Chrome (por validar en spike). | Provisional |
+| NFR-002 | Precisión | Falsos positivos < 5–8 % y falsos negativos < 20–25 % medidos sobre corpus de prueba en francés con acentos diversos. | Provisional |
+| NFR-003 | Compatibilidad | Flujo completo validado en **Android Chrome** como plataforma objetivo del piloto (`DEC-029`). Otros navegadores conservan avance manual si ASR no está disponible. | Accepted |
+| NFR-004 | Privacidad | No se almacena audio del usuario en servidor ni en disco persistente (`DEC-026`). Documentar en `SCR-011` si el audio sale en tiempo real hacia el proveedor ASR elegido. | Accepted |
 | NFR-005 | Seguridad | Proteger claves de proveedores; nunca incluir secretos de API en el cliente. | Must / Draft |
 | NFR-006 | Rendimiento | La captura y las actualizaciones de tokens no deben bloquear reproducción ni interacción. | Must / Draft |
 | NFR-007 | Recursos | Medir memoria, CPU/GPU, batería y tamaño de descarga de modelos locales en dispositivos objetivo. | Open |
@@ -748,7 +748,7 @@ Los componentes deben recibir estados explícitos. No deben inferir el progreso 
 | NFR-010 | Accesibilidad | Verificar contraste, teclado, lectores de pantalla, escalado y movimiento reducido. | Must / Draft |
 | NFR-011 | Observabilidad | Registrar errores técnicos y métricas agregadas necesarias para diagnosticar fallos, evitando almacenar audio personal innecesariamente. | Should / Open |
 | NFR-012 | Coste | Medir coste por minuto/ejercicio de TTS y servicios ASR remotos antes de elegir proveedor. | Open |
-| NFR-013 | Offline | Definir claramente qué contenido, audio, progreso y reconocimiento funcionan sin conexión. | Open |
+| NFR-013 | Offline | Arquitectura *local-first*: progreso en IndexedDB y ejercicios cacheados disponibles sin conexión; ASR sujeto al motor elegido con fallback manual (`DEC-025`). | Accepted |
 | NFR-014 | Mantenibilidad lingüística | Las reglas de normalización y matching deben estar separadas por idioma y cubiertas por tests de regresión. | Must / Draft |
 | NFR-015 | Integridad de contenido | Publicación debe fallar si faltan audio, transcripción o marcas temporales obligatorias. | Must / Draft |
 
@@ -886,18 +886,18 @@ Los componentes deben recibir estados explícitos. No deben inferir el progreso 
 
 | ID | Pregunta/riesgo | Por qué importa | Siguiente evidencia necesaria |
 |---|---|---|---|
-| OPEN-001 | ¿Qué motor ASR ofrece feedback de palabras suficientemente rápido? | Es la experiencia diferencial y no está demostrada por los repositorios previos. | Spike comparativo Web Speech/ASR local/Whisper segmentado en dispositivos reales. |
-| OPEN-002 | ¿Qué soporte real ofrece iOS Safari/PWA tras reproducir audio? | El flujo requiere alternar reproducción y micrófono. | Prueba física en iPhone con matriz de casos. |
-| OPEN-003 | ¿Cuándo se considera estable una palabra parcial? | Evita parpadeos y falsos positivos. | Benchmark de resultados parciales y reglas de confirmación. |
-| OPEN-004 | ¿Cómo se define el matching por idioma? | `wordMatch.ts` actual es específico de francés. | Corpus de pruebas por idioma, dialecto y contracciones. |
-| OPEN-005 | ¿El 70 % es un umbral adecuado? | Afecta sensación de progreso y métricas. | Calibración con usuarios y análisis de falsos positivos/negativos. |
-| OPEN-006 | ¿Qué datos de voz se almacenan y por cuánto tiempo? | Privacidad, seguridad y confianza. | Decisión de tratamiento de datos y documentación al usuario. |
-| OPEN-007 | ¿Hace falta cuenta/sincronización en el MVP? | Determina identidad, persistencia y recuperación. | Validar casos de uso entre dispositivos. |
-| OPEN-008 | ¿Qué funciones se mantienen offline? | PWA y modelos locales introducen expectativas de disponibilidad. | Definir matriz online/offline y pruebas. |
-| OPEN-009 | ¿Qué proveedor TTS se utilizará? | Calidad, coste, licencias, idiomas y latencia de producción. | Benchmark con muestras comunes y coste por ejercicio. |
-| OPEN-010 | ¿Quién prepara y publica contenido? | El catálogo necesita una operación editorial repetible. | Definir proceso manual inicial y roles/responsabilidades. |
-| OPEN-011 | ¿Cómo se versionan audio, texto y timestamps? | Una corrección de contenido puede desincronizar el ejercicio. | Contrato de versionado y pipeline de validación. |
-| OPEN-012 | ¿Qué navegadores/dispositivos se consideran soportados? | Define criterios de aceptación y fallback. | Matriz oficial de soporte del MVP. |
+| OPEN-001 | ¿Qué motor ASR gana el spike en Android Chrome? | Es la experiencia diferencial y no está demostrada por los repositorios previos. | Spike comparativo streaming remoto vs. Web Speech API en Android Chrome (`DEC-011`, `DEC-031`). |
+| OPEN-002 | ¿Qué soporte real ofrece iOS Safari/PWA tras reproducir audio? | Importante para expansión post-piloto; diferido tras `DEC-029`. | Prueba física en iPhone cuando se amplíe la matriz más allá de Android Chrome. |
+| OPEN-003 | ¿La regla de 2 parciales consecutivos + *sticky* evita parpadeos? | Evita falsos positivos y saltos visuales (`DEC-031`). | Validación en el spike de ASR con frases reales en francés. |
+| OPEN-004 | ¿Cómo se adapta `wordMatch.ts` al piloto de francés tecnológico? | `wordMatch.ts` ya cubre francés general, pero requiere términos técnicos, anglicismos y segmentos de 6–14 palabras. | Corpus de pruebas unitarias para el catálogo de Tecnología en francés. |
+| OPEN-005 | ¿El 70 % es un umbral adecuado? | Afecta sensación de progreso y métricas. | Calibración con usuarios sobre las primeras sesiones en francés. |
+| OPEN-006 | Política de privacidad y retención de voz. | **Cerrado (`DEC-026`)**: cero almacenamiento de audio; solo métricas locales; falta verificar términos del proveedor ASR elegido. | Confirmar cláusulas de no retención del proveedor elegido en el spike. |
+| OPEN-007 | ¿Hace falta cuenta/sincronización en el MVP? | **Cerrado (`DEC-025`)**: *local-first* sin login obligatorio en el MVP. | Evaluar necesidad de sync en v2 según uso real. |
+| OPEN-008 | ¿Qué funciones se mantienen offline? | **Cerrado (`DEC-025`, `NFR-013`)**: progreso y audios cacheados offline; ASR remoto avisa y permite avance manual sin red. | Probar estados sin conexión en Android Chrome. |
+| OPEN-009 | ¿Qué proveedor TTS en nube se utilizará? | Calidad, coste, consistencia y timestamps por segmento (`DEC-015`). | Validar muestras de francés tecnológico con Gemini TTS frente a alternativa. |
+| OPEN-010 | ¿Quién prepara y publica contenido? | **Cerrado (`DEC-030`)**: pipeline *Content-as-Code* en Git con revisión humana y script validador. | Implementar esquema JSON y script CLI de validación. |
+| OPEN-011 | ¿Cómo se versionan audio, texto y timestamps? | **Mitigado (`DEC-015`, `DEC-030`)**: audio generado por segmento y versionado en Git junto al JSON. | Definir esquema exacto de `ContentItem`/`Segment` y hash/versión de audio. |
+| OPEN-012 | ¿Qué navegadores/dispositivos se consideran soportados? | **Cerrado (`DEC-029`)**: **Android Chrome** para todo el piloto. | Verificar flujo completo en dispositivo Android físico. |
 
 ## 14. Regla de mantenimiento
 

@@ -81,12 +81,13 @@ Una implementación anterior demuestra que una solución se utilizó, pero no qu
 
 ## 3. Decisiones de IA, voz y audio
 
-### DEC-011 — No seleccionar todavía un motor ASR
+### DEC-011 — Contrato `AsrProvider` y spike en Android Chrome para elegir motor
 
-- **Estado:** Open
-- **Contexto:** los proyectos anteriores contienen VAD, Whisper local, WebGPU/WASM y procesamiento por fragmentos. El concepto original también menciona Web Speech API y Vosk. Ninguna de estas opciones ha demostrado todavía el feedback fiable palabra a palabra en tiempo real para los dispositivos objetivo.
-- **Decisión:** aplazar la elección hasta comparar alternativas con un prototipo y pruebas en dispositivos reales.
-- **Consecuencia:** la arquitectura debe permitir sustituir el motor ASR sin rediseñar la experiencia ni el dominio.
+- **Estado:** Provisional
+- **Contexto:** los proyectos anteriores contienen VAD, Whisper local, WebGPU/WASM y procesamiento por fragmentos. El feedback palabra a palabra en tiempo real no está demostrado todavía en producción.
+- **Decisión:** desacoplar el reconocimiento detrás de una interfaz `AsrProvider` (`partial`, `final`, `error`, `unavailable`) y realizar un spike comparativo en **Android Chrome** entre **streaming remoto por WebSocket** y **Web Speech API**. Whisper local queda descartado como motor principal en vivo en móvil, manteniéndose solo como posible referencia/fallback por segmento.
+- **Consecuencia:** la arquitectura permite cambiar de motor ASR sin rediseñar la experiencia ni el dominio.
+- **Pendiente:** ejecutar el spike en Android Chrome contra el benchmark definido (`DEC-031`).
 
 ### DEC-012 — Whisper puede servir para verificación por segmento, no como solución ya demostrada de feedback instantáneo
 
@@ -106,12 +107,13 @@ Una implementación anterior demuestra que una solución se utilizó, pero no qu
 - **Estado:** Open
 - **Decisión:** conservar Vosk únicamente como alternativa de investigación; no considerarlo una dependencia existente ni una elección aprobada.
 
-### DEC-015 — TTS es necesario, pero el proveedor está abierto
+### DEC-015 — TTS en nube pregenerado por segmento
 
-- **Estado:** Open
+- **Estado:** Provisional
 - **Evidencia:** `shadowingfr` y `auraread` utilizan Gemini TTS en servidor; `transcription` contiene opciones de TTS local como Kokoro, Piper, Pocket y Supertonic.
-- **Decisión:** el nuevo producto necesita audio de referencia consistente, pero no adopta todavía proveedor ni motor.
-- **Criterios de elección:** calidad de pronunciación, cobertura de idiomas, consistencia, timestamps, coste, licencia, disponibilidad y facilidad de generar segmentos.
+- **Decisión:** pregenerar el audio fuera de la app (en build/preparación editorial) **por segmento** utilizando un proveedor TTS comercial en nube (candidato principal: Gemini TTS, validado con muestras frente a alternativa), calculando los timestamps en *build time* cuando sea necesario.
+- **Consecuencia:** audio consistente y natural desde el día 1, con posibilidad de corregir un segmento sin regenerar ni desincronizar el ejercicio completo.
+- **Pendiente:** validar muestras de voz en francés para tecnología y confirmar proveedor definitivo.
 
 ### DEC-016 — El audio del ejercicio debe estar preparado antes de la práctica
 
@@ -171,24 +173,54 @@ Una implementación anterior demuestra que una solución se utilizó, pero no qu
 - **Decisión:** utilizar un modelo conceptual de `Language`, `Profession`, `CefrLevel`, `Theme`, `ContentItem`, `Segment`, `Word` y `GlossaryEntry`.
 - **Consecuencia:** el CMS, base de datos y API se elegirán después; el modelo no obliga a Supabase, PostgreSQL, Payload, Directus ni Strapi.
 
-### DEC-025 — Persistencia y modo offline pendientes
+### DEC-025 — Persistencia local-first sin login obligatorio en el MVP
 
-- **Estado:** Open
+- **Estado:** Accepted
 - **Evidencia:** `shadowingfr` utiliza Dexie/IndexedDB, PWA y caché de audio; `transcription` y `auraread` también implementan cachés locales.
-- **Decisión:** evaluar qué progreso, contenido y audio deben persistir localmente para el MVP.
-- **Pendiente:** definir cuenta/sincronización, conflictos, retención, tamaño de caché y recuperación de sesiones.
+- **Decisión:** el MVP funciona *local-first* sin cuenta de usuario ni sincronización remota obligatoria. El progreso e historial se persisten en IndexedDB (Dexie) detrás de una interfaz `ProgressRepository`, con caché local de audio de los ejercicios abiertos.
+- **Consecuencia:** onboarding sin fricción (< 20 s hasta practicar), soporte offline para ejercicios ya cargados y progreso, y migración limpia a sincronización remota en v2. Si el ASR elegido es remoto y no hay conexión, el sistema avisa y permite avance manual.
 
-### DEC-026 — Tratamiento de datos de voz pendiente de especificación
+### DEC-026 — Minimización de datos de voz y transparencia
 
-- **Estado:** Open
-- **Decisión:** no afirmar que el audio se procesa localmente ni que nunca se almacena hasta haber elegido el motor y definido el flujo real.
-- **Pendiente:** documentar captura, transmisión, almacenamiento, uso de transcripciones, proveedores, retención y borrado.
+- **Estado:** Accepted
+- **Decisión:** no almacenar grabaciones de voz del usuario ni en servidor ni de forma persistente en disco. Conservar únicamente métricas agregadas locales del intento (fecha, duración, tiempo de voz, palabras detectadas/total) y ofrecer una acción para borrar los datos locales.
+- **Consecuencia:** antes de activar el micrófono (`SCR-011`), la app informa de forma literal si el audio se procesa en el navegador o se envía en tiempo real al proveedor ASR elegido, sin almacenamiento persistente. Si se usa ASR remoto, se verificará previamente que el proveedor no retiene ni entrena con el audio.
 
-### DEC-027 — No elegir todavía backend, base de datos ni CMS
+### DEC-027 — Arquitectura estática/PWA + CDN y serverless mínima opcional
 
-- **Estado:** Open
-- **Decisión:** no trasladar automáticamente la arquitectura de los proyectos previos.
-- **Opciones a evaluar cuando existan requisitos suficientes:** PostgreSQL/Supabase u otra base relacional; CMS existente o pipeline editorial simple; almacenamiento de audio con CDN.
+- **Estado:** Accepted
+- **Decisión:** construir el MVP como SPA/PWA estática (Vite + React + TypeScript) sirviendo el catálogo JSON y los audios pregenerados como activos estáticos/CDN. No montar base de datos ni CMS propio en el MVP.
+- **Consecuencia:** coste e infraestructura mínimos. Solo se añadirá una función serverless/Edge ligera si el motor ASR remoto elegido requiere emitir tokens efímeros o actuar de proxy para proteger claves API (`NFR-005`). La migración a PostgreSQL/Supabase o CMS queda condicionada a necesidades futuras (sync multi-dispositivo o múltiples editores no técnicos).
+
+### DEC-028 — Piloto inicial: Francés para Tecnología
+
+- **Estado:** Accepted
+- **Fecha:** 2026-12-25
+- **Contexto:** se necesita acotar el primer catálogo curado para validar producto sin dispersar el esfuerzo editorial.
+- **Decisión:** inaugurar el MVP con **Francés** orientado a situaciones profesionales de **Tecnología** (10–15 ejercicios iniciales de 40–60 s).
+- **Consecuencia:** permite reutilizar y refinar las reglas lingüísticas francesas de `wordMatch.ts` con tests específicos, manteniendo la arquitectura preparada para añadir otros idiomas más adelante.
+
+### DEC-029 — Plataforma objetivo del piloto: Android Chrome
+
+- **Estado:** Accepted
+- **Fecha:** 2026-12-25
+- **Contexto:** validar la experiencia completa en un entorno móvil concreto antes de ampliar matriz de compatibilidad.
+- **Decisión:** **Android Chrome** es la plataforma objetivo para todo el piloto (flujo completo y feedback ASR). Otros navegadores e iOS Safari quedan fuera del compromiso de soporte ASR en esta fase, manteniendo siempre la degradación segura a avance manual.
+- **Consecuencia:** el spike de ASR y las pruebas de aceptación se centrarán en Android Chrome.
+
+### DEC-030 — Operación editorial *Content-as-Code* en Git
+
+- **Estado:** Accepted
+- **Fecha:** 2026-12-25
+- **Contexto:** el MVP requiere contenido curado y validado sin construir un CMS (`DEC-010`).
+- **Decisión:** gestionar los ejercicios como archivos JSON versionados en Git, con asistencia opcional de IA solo para borradores y revisión humana obligatoria, validados automáticamente por un script CLI antes de publicar (`CNT-008`, `NFR-015`).
+
+### DEC-031 — Benchmark ASR y reglas de estabilidad de matching
+
+- **Estado:** Accepted
+- **Fecha:** 2026-12-25
+- **Contexto:** se necesitan criterios objetivos para elegir el motor ASR en el spike y calibrar el matching (`OPEN-001`, `OPEN-003`, `OPEN-005`).
+- **Decisión:** evaluar el ASR en Android Chrome con un corpus corto de prueba exigiendo: latencia de resaltado p50 ≤ 500–800 ms (p95 ≤ 1.5 s), falsos positivos < 5–8 % y falsos negativos < 20–25 %. Aplicar en el matching: alineación local monótona, estado *sticky* (confirmación tras 2 parciales consecutivos o `final` sin revertir a neutral), reglas específicas para francés y segmentos de 6–14 palabras alrededor del umbral provisional del 70 %.
 
 ## 6. Capacidades heredadas expresamente fuera del MVP
 
@@ -202,18 +234,14 @@ Una implementación anterior demuestra que una solución se utilizó, pero no qu
 
 Estas capacidades existen como referencias parciales en los proyectos anteriores, pero no forman parte de la propuesta de valor central del nuevo producto.
 
-## 7. Próximas decisiones pendientes
+## 7. Próximas decisiones y validaciones pendientes
 
-1. Seleccionar primer idioma, profesión y nivel para el piloto.
-2. Definir los dispositivos y navegadores soportados.
-3. Establecer el benchmark de latencia y precisión de ASR.
-4. Elegir estrategia ASR (local, navegador, servicio remoto o combinación).
-5. Calibrar matching y umbral del 70 %.
-6. Elegir TTS y flujo de preproducción de audio.
-7. Definir quién crea, revisa y publica contenido.
-8. Definir autenticación, sincronización, offline y modelo de persistencia.
-9. Definir política de privacidad y retención de voz/transcripciones.
-10. Elegir backend, almacenamiento y herramienta editorial si el alcance lo exige.
+Las decisiones estructurales de producto, stack, plataforma, privacidad y operación editorial quedan cerradas (`DEC-025` a `DEC-031`). Quedan pendientes únicamente las validaciones empíricas del spike y del piloto:
+
+1. Ejecutar el spike de ASR en **Android Chrome** comparando streaming remoto vs. Web Speech API contra el benchmark `DEC-031` y seleccionar el proveedor definitivo.
+2. Confirmar el nivel MCER inicial del primer bloque de ejercicios de Francés · Tecnología (p. ej. B1 o B1–B2).
+3. Calibrar el umbral del 70 % con grabaciones reales de los primeros ejercicios en francés.
+4. Validar muestras de voz francesa con Gemini TTS (u otra opción en nube) y el flujo de timestamps por segmento en *build time*.
 
 ## 8. Plantilla para nuevas decisiones
 
